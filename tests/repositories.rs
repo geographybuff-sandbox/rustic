@@ -167,7 +167,7 @@ fn test_restic_latest_repo_with_rustic_passes() -> TestResult<()> {
             .arg("snapshots")
             .assert()
             .success()
-            .stdout(predicates::str::contains("2 snapshot(s)"));
+            .stdout(predicates::str::contains("3 snapshot(s)"));
     }
 
     Ok(())
