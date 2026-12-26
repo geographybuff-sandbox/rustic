@@ -82,3 +82,6 @@ pub use crate::config::RusticConfig;
 
 /// Completions
 pub use crate::commands::completions::generate_completion;
+
+#[cfg(target_os = "netbsd")]
+compile_error!("fails on purpose");

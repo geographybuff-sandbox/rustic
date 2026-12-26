@@ -409,7 +409,7 @@ mod tests {
 
     #[rstest]
     #[case("..", None, None)]
-    #[case("10", Some(10), None)]
+    #[case("10", Some(11), None)]
     #[case("..10k", None, Some(10_000))]
     #[case("1MB..", Some(1_000_000), None)]
     #[case("1 MB .. 1 GiB", Some(1_000_000), Some(1_073_741_824))]
