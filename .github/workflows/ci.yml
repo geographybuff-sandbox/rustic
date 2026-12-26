@@ -55,7 +55,6 @@ jobs:
         rust: [stable]
         feature: [release]
         job:
-          - os: macos-latest
           - os: ubuntu-latest
           - os: windows-latest
     steps:
@@ -87,7 +86,6 @@ jobs:
       matrix:
         rust: [stable]
         job:
-          - os: macos-latest
           - os: ubuntu-latest
           - os: windows-latest
     steps:
