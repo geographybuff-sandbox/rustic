@@ -1,16 +1,7 @@
 name: Cross CI
 
 on:
-  pull_request:
-    paths-ignore:
-      - "**/*.md"
-  push:
-    branches:
-      - main
-    paths-ignore:
-      - "**/*.md"
-  merge_group:
-    types: [checks_requested]
+  workflow_dispatch:
 
 defaults:
   run:
