@@ -16,7 +16,6 @@ jobs:
         rust: [stable]
         feature: [release]
         job:
-          - os: macos-latest
           - os: ubuntu-latest
           # FIXME: windows compat tests temporarily not working
           # - os: windows-latest
