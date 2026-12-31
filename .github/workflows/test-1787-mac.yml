@@ -1,0 +1,56 @@
+name: Test 1787 on macOS
+on:
+  push:
+    branches: ["test/1787-mac"]
+permissions:
+  contents: read
+env:
+  FIX: 14fb58bacf1788c314168fb4f8b8d6da43ad7e2f
+  BASE: 893dec92cb8f2e0eceee75f91dd2819de762c25a
+  CARGO_TERM_COLOR: never
+jobs:
+  mac:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-14, macos-15-intel]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@b3b07ba8b418998c39fb20f53e8b695cdcc8de1b # v1
+        with:
+          toolchain: stable
+      - name: Test 20 times
+        run: |
+          git checkout -q "$FIX"; git log -1 --format=%H; rustc --version; sw_vers
+          pass=0; fail=0
+          for i in $(seq 20); do
+            if cargo test --locked -r --features release --test snapshots_interactive > out.log 2>&1 && grep -q "1 passed; 0 failed" out.log; then
+              pass=$((pass+1))
+            else
+              fail=$((fail+1)); echo "run $i failed"; tail -n 30 out.log | cut -c1-600
+            fi
+          done
+          echo "RESULT: $pass passed, $fail failed, of 20"
+          [ "$fail" = 0 ]
+      - name: Without the fix
+        if: ${{ !cancelled() }}
+        run: |
+          git checkout "$BASE" -- src/commands/snapshots.rs; git status --short
+          if cargo test --locked -r --features release --test snapshots_interactive > out.log 2>&1; then echo "RESULT without fix: passed"; exit 1; fi
+          grep -A2 "panicked at" out.log | cut -c1-600
+          grep -q "password was asked for twice" out.log && echo "RESULT without fix: failed as expected"
+          git checkout -q HEAD -- src/commands/snapshots.rs
+      - name: Whole suite
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          set -o pipefail; git status --short
+          rc=0; cargo test --locked -r --all-targets --features release --workspace --no-fail-fast 2>&1 | tee out.log || rc=$?
+          awk '/^test result:/{p+=$4;f+=$6;i+=$8} END{print "TOTAL: " p " passed, " f " failed, " i " ignored"}' out.log
+          exit $rc
