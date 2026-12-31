@@ -1,0 +1,105 @@
+name: Test 1787
+on:
+  push:
+    branches: ["test/1787-pty"]
+permissions:
+  contents: read
+env:
+  FIX: 14fb58bacf1788c314168fb4f8b8d6da43ad7e2f
+  OLD: d7e6537246892c12b2c02ec6d8c748172cb2702a
+  BASE: 893dec92cb8f2e0eceee75f91dd2819de762c25a
+  CARGO_TERM_COLOR: never
+jobs:
+  repeat:
+    name: Repeat (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: "Linux 50", os: ubuntu-24.04, runs: 50, prefix: "", tree: new }
+          - { name: "Linux 50 on one CPU", os: ubuntu-24.04, runs: 50, prefix: "taskset -c 0", tree: new }
+          - { name: "macOS 20", os: macos-15, runs: 20, prefix: "", tree: new }
+          - { name: "earlier test, Linux 50 on one CPU", os: ubuntu-24.04, runs: 50, prefix: "taskset -c 0", tree: old }
+          - { name: "without the fix, Linux", os: ubuntu-24.04, runs: 1, prefix: "", tree: nofix }
+          - { name: "without the fix, macOS", os: macos-15, runs: 1, prefix: "", tree: nofix }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@b3b07ba8b418998c39fb20f53e8b695cdcc8de1b # v1
+        with:
+          toolchain: stable
+      - name: Select the source
+        env:
+          TREE: ${{ matrix.tree }}
+        run: |
+          case "$TREE" in
+            new) git checkout -q "$FIX" ;;
+            old) git fetch -q origin "$OLD"; git checkout -q "$OLD" ;;
+            nofix) git checkout -q "$FIX"; git checkout "$BASE" -- src/commands/snapshots.rs ;;
+          esac
+          git log -1 --format=%H; git status --short; rustc --version; uname -a
+          [ "$(uname)" = Darwin ] && sw_vers || grep PRETTY_NAME /etc/os-release
+      - name: Build
+        run: cargo test --locked -r --features release --test snapshots_interactive --no-run
+      - name: Run
+        env:
+          RUNS: ${{ matrix.runs }}
+          PREFIX: ${{ matrix.prefix }}
+        run: |
+          set +e
+          pass=0; fail=0
+          for i in $(seq "$RUNS"); do
+            if $PREFIX cargo test --locked -r --features release --test snapshots_interactive > out.log 2>&1 && grep -q "1 passed; 0 failed" out.log; then
+              pass=$((pass+1))
+            else
+              fail=$((fail+1)); echo "run $i failed"; grep -A2 "panicked at" out.log | cut -c1-600
+            fi
+          done
+          echo "RESULT: $pass passed, $fail failed, of $RUNS"
+          [ "$fail" = 0 ]
+  suite:
+    name: Suite (${{ matrix.os }}, ${{ matrix.tree }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+        tree: [fix, base]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@b3b07ba8b418998c39fb20f53e8b695cdcc8de1b # v1
+        with:
+          toolchain: stable
+      - name: Whole suite
+        env:
+          TREE: ${{ matrix.tree }}
+        shell: bash
+        run: |
+          set -o pipefail
+          if [ "$TREE" = fix ]; then git checkout -q "$FIX"; else git checkout -q "$BASE"; fi
+          git log -1 --format=%H; rustc --version
+          rc=0; cargo test --locked -r --all-targets --features release --workspace --no-fail-fast 2>&1 | tee out.log || rc=$?
+          awk '/^test result:/{p+=$4;f+=$6;i+=$8} END{print "TOTAL: " p " passed, " f " failed, " i " ignored"}' out.log
+          exit $rc
+  lint:
+    name: Format and Clippy
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@b3b07ba8b418998c39fb20f53e8b695cdcc8de1b # v1
+        with:
+          toolchain: stable
+          components: rustfmt, clippy
+      - run: git checkout -q "$FIX" && git log -1 --format=%H && cargo fmt --all -- --check
+      - run: cargo clippy --locked --all-targets --features release -- -D warnings
